@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ocean Math Fishing - เกมตกปลาทศนิยม</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Prompt', sans-serif;
+            overflow: hidden; /* ป้องกันการเลื่อนหน้าจอ */
+            background: linear-gradient(180deg, #0ea5e9 0%, #1e3a8a 100%);
+            color: white;
+            height: 100vh;
+            user-select: none;
+        }
+
+        /* เอฟเฟกต์เรืองแสง */
+        .glow-text {
+            text-shadow: 0 0 10px rgba(255,255,255,0.8), 0 0 20px rgba(0, 255, 255, 0.5);
+        }
+        .glow-box {
+            box-shadow: 0 0 15px rgba(0, 255, 255, 0.4), inset 0 0 20px rgba(0, 255, 255, 0.2);
+        }
+
+        /* อนิเมชันฟองอากาศ */
+        .bubbles-container {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            pointer-events: none;
+        }
+        .bubble {
+            position: absolute;
+            bottom: -20px;
+            background: rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            animation: rise infinite ease-in;
+        }
+        @keyframes rise {
+            0% { transform: translateY(0) scale(1); opacity: 0; }
+            50% { opacity: 1; }
+            100% { transform: translateY(-100vh) scale(1.5); opacity: 0; }
+        }
+
+        /* อนิเมชันปลาว่ายน้ำแบบต่อเนื่อง */
+        .fish-moving {
+            position: absolute;
+            cursor: pointer;
+            z-index: 10;
+        }
+        .fish-inner {
+            display: inline-block;
+            animation: swim-bob 2s ease-in-out infinite alternate;
+            transition: filter 0.2s, transform 0.2s;
+        }
+        .face-right { transform: scaleX(-1); }
+        .face-left { transform: scaleX(1); }
+        
+        .face-right:hover { transform: scaleX(-1) scale(1.2) rotate(-10deg); filter: drop-shadow(0 0 15px yellow); }
+        .face-left:hover { transform: scaleX(1) scale(1.2) rotate(10deg); filter: drop-shadow(0 0 15px yellow); }
+
+        @keyframes swim-bob {
+            0% { margin-top: -15px; }
+            100% { margin-top: 15px; }
+        }
+
+        /* ไอคอนเด้งตอนตอบ */
+        .feedback-popup {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0);
+            text-align: center;
+            z-index: 100;
+            pointer-events: none;
+            font-size: 6rem;
+            animation: popInOut 1.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+            text-shadow: 0 0 20px rgba(255,255,255,0.8);
+        }
+        @keyframes popInOut {
+            0% { transform: translate(-50%, -50%) scale(0); opacity: 0; }
+            20% { transform: translate(-50%, -50%) scale(1.3); opacity: 1; }
+            80% { transform: translate(-50%, -50%) scale(1.1); opacity: 1; }
+            100% { transform: translate(-50%, -50%) scale(2); opacity: 0; }
+        }
+
+        /* เอฟเฟกต์สั่นเวลานับถอยหลังใกล้หมด */
+        .shake {
+            animation: shake 0.5s infinite;
+            color: #ef4444 !important;
+            text-shadow: 0 0 10px red;
+        }
+        @keyframes shake {
+            0% { transform: translate(1px, 1px) rotate(0deg); }
+            10% { transform: translate(-1px, -2px) rotate(-1deg); }
+            20% { transform: translate(-3px, 0px) rotate(1deg); }
+            30% { transform: translate(3px, 2px) rotate(0deg); }
+            40% { transform: translate(1px, -1px) rotate(1deg); }
+            50% { transform: translate(-1px, 2px) rotate(-1deg); }
+            60% { transform: translate(-3px, 1px) rotate(0deg); }
+            70% { transform: translate(3px, 1px) rotate(-1deg); }
+            80% { transform: translate(-1px, -1px) rotate(1deg); }
+            90% { transform: translate(1px, 2px) rotate(0deg); }
+            100% { transform: translate(1px, -2px) rotate(-1deg); }
+        }
+
+        /* ใบประกาศ */
+        .certificate {
+            background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+            color: #1e3a8a;
+            border: 8px solid #fbbf24;
+            outline: 2px solid #b45309;
+            outline-offset: -12px;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
+        }
+
+        /* ซ่อนหน้าต่างๆ */
+        .screen { display: none; z-index: 10; position: relative; width: 100%; height: 100%; overflow-y: auto; }
+        .screen.active { display: flex; flex-direction: column; }
+        
+        .z-top { z-index: 50; }
+    </style>
+</head>
+<body class="relative">
+
+    <!-- ฟองอากาศพื้นหลัง -->
+    <div class="bubbles-container" id="bubbles"></div>
+
+    <!-- เครดิตผู้พัฒนา (แสดงเสมอ ยกเว้นหน้าใบประกาศจะย้ายไปอยู่ในใบ) -->
+    <div id="credits" class="absolute bottom-2 left-0 w-full text-center text-xs text-white/70 z-20 pointer-events-none">
+        พัฒนาโดย พุฒิพงศ์ กระสงค์, กานต์พิชชา ทองสุข, วธิทยา ไชยอาจ, นิลกัลยา สำราญรื่น
+    </div>
+
+    <!-- แจ้งเตือนฉลาม (Custom Alert) -->
+    <div id="shark-alert" class="hidden fixed inset-0 bg-black/60 z-top flex items-center justify-center backdrop-blur-sm">
+        <div class="bg-blue-900 border-4 border-red-500 rounded-2xl p-8 max-w-sm w-full mx-4 text-center transform scale-95 transition-transform glow-box">
+            <div class="text-6xl mb-4">🦈❌</div>
+            <h2 class="text-2xl font-bold text-red-400 mb-2">เข้าไม่ได้!</h2>
+            <p class="text-white mb-6">คุณต้องพิมพ์ชื่อผู้เล่นก่อนเริ่มเกม!</p>
+            <button onclick="closeAlert()" class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-6 rounded-full shadow-lg transition-colors">รับทราบ</button>
+        </div>
+    </div>
+
+    <!-- ================= SCREENS ================= -->
+
+    <!-- 1. หน้าเข้าเล่น (Login) -->
+    <div id="screen-login" class="screen active items-center justify-center p-4">
+        <div class="bg-white/10 backdrop-blur-md p-8 rounded-3xl text-center max-w-md w-full border border-white/20 glow-box">
+            <div class="text-7xl mb-4">🌊🎣</div>
+            <h1 class="text-4xl font-extrabold mb-2 glow-text text-cyan-300">คณิตศาสตร์ใต้ท้องทะเล</h1>
+            <p class="text-blue-200 mb-6 font-semibold">การบวก ลบ เลขทศนิยม (ป.4)</p>
+            
+            <div class="mb-6">
+                <input type="text" id="player-name" placeholder="พิมพ์ชื่อผู้เล่นของคุณที่นี่..." 
+                    class="w-full px-4 py-3 rounded-xl text-blue-900 font-bold text-center text-lg outline-none focus:ring-4 focus:ring-cyan-400 transition-all">
+            </div>
+            
+            <button onclick="login()" class="w-full bg-gradient-to-r from-cyan-400 to-blue-500 hover:from-cyan-300 hover:to-blue-400 text-white font-bold py-3 px-6 rounded-xl shadow-lg transform hover:scale-105 transition-all text-xl">
+                เข้าสู่บทเรียน 🚀
+            </button>
+        </div>
+    </div>
+
+    <!-- 2. หน้าบทเรียน (Lesson) -->
+    <div id="screen-lesson" class="screen items-center p-4 py-10">
+        <div class="max-w-3xl w-full bg-white/10 backdrop-blur-md border border-white/20 rounded-3xl p-6 md:p-8 overflow-y-auto max-h-[85vh]">
+            <h2 class="text-3xl font-bold text-cyan-300 mb-4 text-center glow-text">📖 บทเรียนเตรียมความพร้อม</h2>
+            
+            <div class="space-y-4 text-blue-50">
+                <div class="bg-blue-900/50 p-4 rounded-xl">
+                    <h3 class="text-xl font-bold text-yellow-300 mb-2">📌 การบวก ลบ ทศนิยม</h3>
+                    <p>หัวใจสำคัญคือ <strong>"ต้องตั้งจุดทศนิยมให้ตรงกัน"</strong> ก่อนเสมอ แล้วบวก/ลบตัวเลขในหลักเดียวกัน</p>
+                </div>
+                
+                <div class="grid md:grid-cols-2 gap-4">
+                    <div class="bg-green-900/40 p-4 rounded-xl border border-green-500/30">
+                        <h4 class="font-bold text-green-300 mb-2">ตัวอย่างการบวก</h4>
+                        <p class="mb-2">12.35 + 4.2 = ?</p>
+                        <pre class="font-mono bg-black/30 p-2 rounded text-center">  12.35<br>+  4.20  (เติม 0)<br>  -----<br>  16.55</pre>
+                    </div>
+                    
+                    <div class="bg-red-900/40 p-4 rounded-xl border border-red-500/30">
+                        <h4 class="font-bold text-red-300 mb-2">ตัวอย่างการลบ</h4>
+                        <p class="mb-2">8.5 - 2.14 = ?</p>
+                        <pre class="font-mono bg-black/30 p-2 rounded text-center">   8.50  (เติม 0)<br>-  2.14<br>   ----<br>   6.36</pre>
+                    </div>
+                </div>
+
+                <div class="bg-purple-900/40 p-4 rounded-xl border border-purple-500/30 mt-4">
+                    <h3 class="text-xl font-bold text-purple-300 mb-2">🎮 วิธีการเล่นเกม</h3>
+                    <ul class="list-disc list-inside space-y-1">
+                        <li>จำลองการสร้างห้อง Host และรอเพื่อนๆ เข้าร่วม</li>
+                        <li>คุณจะรับบทเป็นชาวประมง คลิกที่ปลาที่โผล่ขึ้นมาเพื่อตกปลา</li>
+                        <li>เมื่อตกได้ จะมีโจทย์ทศนิยมปรากฏขึ้น ให้เวลา <strong>15 วินาที</strong></li>
+                        <li>ตอบถูกรับ 1 คะแนน (1 ตัว) / ตอบผิดหรือหมดเวลาปลาจะหนีไป</li>
+                        <li>🔥 <strong>พิเศษ!</strong> หากตอบถูกติดกัน 3 ครั้ง จะได้รับคะแนน 2 เท่า!</li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="mt-8 text-center">
+                <button onclick="goToLobby()" class="bg-yellow-400 hover:bg-yellow-300 text-blue-900 font-bold py-3 px-8 rounded-full shadow-[0_0_15px_rgba(250,204,21,0.6)] transform hover:scale-105 transition-all text-xl">
+                    เข้าใจแล้ว ไปสร้างห้องกันเลย! ⚓
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. หน้าล็อบบี้ (Lobby - Simulated) -->
+    <div id="screen-lobby" class="screen items-center justify-center p-4">
+        <div class="bg-white/10 backdrop-blur-md border border-white/20 p-8 rounded-3xl max-w-lg w-full text-center">
+            <h2 class="text-3xl font-bold text-cyan-300 mb-2">ห้องรอเริ่มเกม</h2>
+            <div class="bg-black/40 py-2 px-4 rounded-lg mb-6 inline-block">
+                <span class="text-gray-300">รหัสห้อง: </span>
+                <span id="room-code" class="text-2xl font-mono font-bold text-yellow-400 tracking-widest">---</span>
+            </div>
+
+            <div class="bg-blue-900/60 rounded-xl p-4 mb-6 min-h-[150px]">
+                <h3 class="text-lg font-semibold border-b border-blue-500/50 pb-2 mb-3">ผู้เล่นในห้อง (<span id="player-count">1</span>/4)</h3>
+                <ul id="player-list" class="space-y-2 text-left px-4">
+                    <!-- จะถูกเติมด้วย JS -->
+                </ul>
+            </div>
+
+            <p id="lobby-status" class="text-blue-200 mb-4 animate-pulse">กำลังรอผู้เล่นอื่นเข้าร่วม...</p>
+
+            <button id="btn-start-game" onclick="startGame()" disabled class="w-full bg-gray-500 text-white/50 font-bold py-3 px-6 rounded-xl transition-all text-xl cursor-not-allowed">
+                เริ่มเกม (รอผู้เล่นครบ)
+            </button>
+        </div>
+    </div>
+
+    <!-- 4. หน้าเล่นเกม (Game) -->
+    <div id="screen-game" class="screen">
+        <!-- Top Bar -->
+        <div class="bg-black/30 backdrop-blur-sm p-3 flex justify-between items-center border-b border-white/10">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-blue-500 rounded-full flex items-center justify-center text-xl shadow-inner">🧑‍🌾</div>
+                <div>
+                    <div id="game-player-name" class="font-bold text-cyan-200 leading-tight">ชื่อผู้เล่น</div>
+                    <div class="text-xs text-blue-200">ชาวประมงฝึกหัด</div>
+                </div>
+            </div>
+            <div class="flex gap-4 md:gap-8 text-center">
+                <div>
+                    <div class="text-xs text-blue-200">ปลาที่ตกได้ (คะแนน)</div>
+                    <div class="text-2xl font-bold text-yellow-300 glow-text"><span id="score">0</span> 🐟</div>
+                </div>
+                <div>
+                    <div class="text-xs text-blue-200">คอมโบ (ถูกติดกัน)</div>
+                    <div class="text-2xl font-bold text-orange-400"><span id="combo">0</span> 🔥</div>
+                </div>
+                <div>
+                    <div class="text-xs text-blue-200">ข้อที่</div>
+                    <div class="text-2xl font-bold text-white"><span id="q-count">1</span>/20</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- พื้นที่ตกปลา -->
+        <div class="flex-1 relative overflow-hidden flex items-center justify-center" id="fishing-area">
+            <div id="fish-instruction" class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-2xl font-bold text-white/50 bg-black/40 px-8 py-4 rounded-3xl pointer-events-none transition-opacity duration-500 z-0 text-center backdrop-blur-sm border border-white/10">
+                เลือกกดปลาที่ว่ายอยู่เพื่อตอบคำถาม! 🎣<br>
+                <span class="text-lg text-yellow-300 block mt-2">(ตอบถูกติดกัน 3 ครั้งได้คะแนน x2)</span>
+            </div>
+            <!-- ปลาจะถูกสร้างที่นี่ -->
+        </div>
+
+        <!-- Modal โจทย์ (ซ่อนอยู่) -->
+        <div id="question-modal" class="hidden absolute inset-0 bg-black/80 z-top flex items-center justify-center backdrop-blur-sm p-4">
+            <div class="bg-gradient-to-b from-blue-800 to-blue-900 border-4 border-cyan-400 rounded-2xl p-6 w-full max-w-lg shadow-[0_0_30px_rgba(34,211,238,0.5)]">
+                
+                <div class="flex justify-between items-center mb-4">
+                    <div class="text-xl font-bold text-yellow-300">ตกปลาติดแล้ว! ตอบคำถามให้ทัน!</div>
+                    <div id="timer" class="text-3xl font-mono font-bold text-white bg-black/50 px-3 py-1 rounded-lg">15</div>
+                </div>
+                
+                <div class="bg-white text-blue-900 text-center py-8 px-4 rounded-xl mb-6 shadow-inner text-4xl md:text-5xl font-extrabold tracking-wider">
+                    <span id="question-text">12.5 + 4.2 = ?</span>
+                </div>
+                
+                <div id="choices-grid" class="grid grid-cols-2 gap-3 md:gap-4">
+                    <!-- ปุ่มตัวเลือกจะถูกสร้างด้วย JS -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 5. หน้าสรุปผล (Result) -->
+    <div id="screen-result" class="screen items-center justify-center p-4">
+        <div class="certificate p-6 md:p-10 rounded-lg max-w-2xl w-full text-center relative">
+            <div class="text-6xl mb-2">🏆</div>
+            <h1 class="text-3xl md:text-5xl font-bold mb-1 text-yellow-600 uppercase tracking-widest" style="font-family: serif;">Victory Certificate</h1>
+            <h2 class="text-xl md:text-2xl text-blue-800 mb-6 font-semibold">ใบประกาศเกียรติคุณนักตกปลาคณิตศาสตร์</h2>
+            
+            <p class="text-gray-700 mb-2">ขอมอบใบประกาศเกียรติคุณนี้เพื่อแสดงว่า</p>
+            <div id="cert-name" class="text-3xl md:text-4xl font-extrabold text-blue-900 mb-4 border-b-2 border-dashed border-gray-400 inline-block px-8 pb-2">
+                ชื่อผู้เล่น
+            </div>
+            
+            <p class="text-gray-700 mb-4">ได้ผ่านการทดสอบการบวก ลบ เลขทศนิยม (ป.4) อย่างยอดเยี่ยม</p>
+            
+            <div class="bg-blue-50 py-4 rounded-xl border border-blue-200 mb-8 mt-4 mx-auto max-w-xs">
+                <p class="text-gray-600 text-sm">ปลาที่ตกได้ (คะแนนรวม)</p>
+                <div class="text-5xl font-bold text-blue-600"><span id="cert-score">0</span> <span class="text-2xl">คะแนน</span></div>
+                <p id="cert-evaluation" class="text-sm font-bold mt-2 text-green-600">สุดยอดชาวประมง!</p>
+            </div>
+
+            <div class="text-xs text-gray-500 mt-8 text-left border-t border-gray-300 pt-4">
+                <strong>พัฒนาโดย:</strong> พุฒิพงศ์ กระสงค์, กานต์พิชชา ทองสุข, วธิทยา ไชยอาจ, นิลกัลยา สำราญรื่น
+            </div>
+
+            <button onclick="restartGame()" class="absolute -bottom-6 left-1/2 transform -translate-x-1/2 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-8 rounded-full shadow-xl transition-all text-lg flex items-center gap-2">
+                <span>🔄</span> เริ่มเกมใหม่ (Restart)
+            </button>
+        </div>
+    </div>
+
+    <!-- Script ควบคุมการทำงาน -->
+    <script>
+        // ================= STATE MANAGEMENT =================
+        const state = {
+            playerName: '',
+            score: 0,
+            combo: 0,
+            questionCount: 0,
+            maxQuestions: 20,
+            currentCorrectAnswer: 0,
+            timerInterval: null,
+            timeLeft: 15,
+            audioCtx: null,
+            isAnswering: false
+        };
+        let fishSpawner; // เพิ่มตัวแปรสำหรับ loop สร้างปลา
+
+        // ================= AUDIO SYNTHESIZER (Web Audio API) =================
+        // ไม่ต้องใช้ไฟล์เสียงภายนอก สร้างเสียงเองผ่านโค้ด
+        function initAudio() {
+            if (!state.audioCtx) {
+                state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                startOceanWaves(); // เริ่มเสียงคลื่นพื้นหลังเบาๆ
+            }
+            if (state.audioCtx.state === 'suspended') {
+                state.audioCtx.resume();
+            }
+        }
+
+        function playSound(type) {
+            if (!state.audioCtx) return;
+            const ctx = state.audioCtx;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+
+            const now = ctx.currentTime;
+            
+            if (type === 'click') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(600, now);
+                osc.frequency.exponentialRampToValueAtTime(800, now + 0.1);
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                osc.start(now);
+                osc.stop(now + 0.1);
+            } else if (type === 'correct') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(440, now);
+                osc.frequency.setValueAtTime(554.37, now + 0.1); // C#
+                osc.frequency.setValueAtTime(659.25, now + 0.2); // E
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.linearRampToValueAtTime(0, now + 0.5);
+                osc.start(now);
+                osc.stop(now + 0.5);
+            } else if (type === 'wrong') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150, now);
+                osc.frequency.linearRampToValueAtTime(100, now + 0.3);
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.linearRampToValueAtTime(0, now + 0.3);
+                osc.start(now);
+                osc.stop(now + 0.3);
+            } else if (type === 'victory') {
+                // เล่นเพลงสั้นๆ
+                const notes = [440, 554, 659, 880, 659, 880];
+                let time = now;
+                notes.forEach((freq, i) => {
+                    const o = ctx.createOscillator();
+                    const g = ctx.createGain();
+                    o.type = 'sine';
+                    o.connect(g);
+                    g.connect(ctx.destination);
+                    o.frequency.value = freq;
+                    g.gain.setValueAtTime(0.3, time);
+                    g.gain.linearRampToValueAtTime(0, time + 0.2);
+                    o.start(time);
+                    o.stop(time + 0.2);
+                    time += 0.15;
+                });
+            }
+        }
+
+        // สร้างเสียงคลื่นจำลอง
+        function startOceanWaves() {
+            if (!state.audioCtx) return;
+            const ctx = state.audioCtx;
+            const bufferSize = ctx.sampleRate * 2; // 2 seconds
+            const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = Math.random() * 2 - 1; // White noise
+            }
+            
+            const noiseSource = ctx.createBufferSource();
+            noiseSource.buffer = buffer;
+            noiseSource.loop = true;
+            
+            // Filter noise to sound like ocean
+            const filter = ctx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.value = 400; // Low rumble
+
+            // LFO to modulate filter (waves crashing)
+            const lfo = ctx.createOscillator();
+            lfo.type = 'sine';
+            lfo.frequency.value = 0.15; // Slow wave
+            const lfoGain = ctx.createGain();
+            lfoGain.gain.value = 400;
+            lfo.connect(lfoGain);
+            lfoGain.connect(filter.frequency);
+
+            const masterGain = ctx.createGain();
+            masterGain.gain.value = 0.05; // Very quiet background
+
+            noiseSource.connect(filter);
+            filter.connect(masterGain);
+            masterGain.connect(ctx.destination);
+
+            noiseSource.start();
+            lfo.start();
+        }
+
+        // ================= UI & NAVIGATION =================
+        function showScreen(screenId) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(screenId).classList.add('active');
+            
+            // ซ่อน/แสดงเครดิตตามหน้า
+            const credits = document.getElementById('credits');
+            if (screenId === 'screen-result') {
+                credits.style.display = 'none'; // ในหน้า result เครดิตอยู่ในใบประกาศแล้ว
+            } else {
+                credits.style.display = 'block';
+            }
+        }
+
+        function showAlert() {
+            document.getElementById('shark-alert').classList.remove('hidden');
+            playSound('wrong');
+        }
+
+        function closeAlert() {
+            document.getElementById('shark-alert').classList.add('hidden');
+            playSound('click');
+        }
+
+        function createBubbles() {
+            const container = document.getElementById('bubbles');
+            container.innerHTML = '';
+            for (let i = 0; i < 20; i++) {
+                const bubble = document.createElement('div');
+                bubble.className = 'bubble';
+                const size = Math.random() * 15 + 5;
+                bubble.style.width = `${size}px`;
+                bubble.style.height = `${size}px`;
+                bubble.style.left = `${Math.random() * 100}%`;
+                bubble.style.animationDuration = `${Math.random() * 5 + 3}s`;
+                bubble.style.animationDelay = `${Math.random() * 5}s`;
+                container.appendChild(bubble);
+            }
+        }
+
+        // ================= GAME LOGIC =================
+        
+        function login() {
+            const nameInput = document.getElementById('player-name').value.trim();
+            if (!nameInput) {
+                showAlert();
+                return;
+            }
+            initAudio();
+            playSound('click');
+            state.playerName = nameInput;
+            showScreen('screen-lesson');
+        }
+
+        function goToLobby() {
+            playSound('click');
+            showScreen('screen-lobby');
+            
+            // สร้างรหัสห้องแบบสุ่ม
+            document.getElementById('room-code').innerText = Math.floor(1000 + Math.random() * 9000);
+            
+            // ใส่ชื่อผู้เล่นคนแรก
+            const list = document.getElementById('player-list');
+            list.innerHTML = `<li class="flex items-center gap-2 text-cyan-300 font-bold"><span class="text-xl">🧑‍🌾</span> ${state.playerName} (Host)</li>`;
+            
+            // จำลองคนเข้าร่วมห้อง (Simulated Multiplayer)
+            const botNames = ["ก้องหล้า", "ฟ้าใส", "ตะวัน", "นารี", "ภูผา", "มาลี"];
+            botNames.sort(() => Math.random() - 0.5); // Shuffle
+            
+            let count = 1;
+            const btnStart = document.getElementById('btn-start-game');
+            const status = document.getElementById('lobby-status');
+            
+            const joinInterval = setInterval(() => {
+                if (count < 4) {
+                    count++;
+                    const botName = botNames[count-1];
+                    const li = document.createElement('li');
+                    li.className = 'flex items-center gap-2 text-white/80 animate-[rise_0.5s_ease-out]';
+                    li.innerHTML = `<span class="text-xl">👤</span> ${botName}`;
+                    list.appendChild(li);
+                    document.getElementById('player-count').innerText = count;
+                    playSound('click');
+                } else {
+                    clearInterval(joinInterval);
+                    status.innerText = "ผู้เล่นครบแล้ว! พร้อมเริ่มเกม";
+                    status.className = "text-green-400 font-bold mb-4";
+                    btnStart.disabled = false;
+                    btnStart.className = "w-full bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-400 hover:to-emerald-500 text-white font-bold py-3 px-6 rounded-xl shadow-lg transform hover:scale-105 transition-all text-xl";
+                    btnStart.innerText = "เริ่มเกมทันที! 🚀";
+                }
+            }, 1500); // จำลองคนเข้าทุกๆ 1.5 วินาที
+        }
+
+        function startGame() {
+            playSound('click');
+            // รีเซ็ตค่า
+            state.score = 0;
+            state.combo = 0;
+            state.questionCount = 0;
+            state.isAnswering = false;
+            updateHUD();
+            document.getElementById('game-player-name').innerText = state.playerName;
+            
+            // ล้างปลาเก่า (ถ้ามี) และแสดงคำแนะนำ
+            const area = document.getElementById('fishing-area');
+            area.querySelectorAll('.fish-moving').forEach(f => f.remove());
+            document.getElementById('fish-instruction').style.opacity = '1';
+            
+            showScreen('screen-game');
+            
+            // เริ่มระบบปล่อยปลาต่อเนื่อง
+            clearInterval(fishSpawner);
+            fishSpawner = setInterval(spawnFishRoutine, 1500);
+            setTimeout(spawnFishRoutine, 500); // ปล่อยตัวแรกเร็วหน่อย
+        }
+
+        function updateHUD() {
+            document.getElementById('score').innerText = state.score;
+            document.getElementById('combo').innerText = state.combo;
+            document.getElementById('q-count').innerText = state.questionCount;
+        }
+
+        function spawnFishRoutine() {
+            if (state.questionCount >= state.maxQuestions) return;
+            
+            const area = document.getElementById('fishing-area');
+            const currentFish = area.querySelectorAll('.fish-moving').length;
+            
+            // รักษาระดับจำนวนปลาในจอไม่ให้เกิน 5 ตัว
+            if (currentFish < 5) {
+                createSwimmingFish(area);
+            }
+        }
+
+        function createSwimmingFish(area) {
+            const fishEmoji = ['🐟', '🐠', '🐡', '🦈', '🦑'][Math.floor(Math.random() * 5)];
+            const fish = document.createElement('div');
+            fish.className = 'fish-moving text-5xl md:text-7xl select-none';
+            
+            const isLeftToRight = Math.random() > 0.5;
+            const startY = 15 + Math.random() * 65; // 15% to 80% height
+            const duration = 8000 + Math.random() * 6000; // 8 ถึง 14 วินาทีในการว่ายข้ามจอ
+            
+            const inner = document.createElement('div');
+            inner.className = `fish-inner ${isLeftToRight ? 'face-right' : 'face-left'}`;
+            inner.innerHTML = fishEmoji;
+            fish.appendChild(inner);
+            
+            if (isLeftToRight) {
+                fish.style.left = '-15%';
+            } else {
+                fish.style.left = '115%';
+            }
+            fish.style.top = `${startY}%`;
+            
+            area.appendChild(fish);
+            
+            // อนิเมชันว่ายข้ามจอด้วย Web Animations API
+            const animation = fish.animate([
+                { left: isLeftToRight ? '-15%' : '115%' },
+                { left: isLeftToRight ? '115%' : '-15%' }
+            ], {
+                duration: duration,
+                easing: 'linear',
+                fill: 'forwards'
+            });
+            
+            animation.onfinish = () => {
+                if (area.contains(fish)) fish.remove();
+            };
+
+            fish.onclick = () => {
+                // ถ้ากำลังตอบคำถามอยู่ หรือครบ 20 ข้อแล้ว ไม่ให้กดเพิ่ม
+                if (state.isAnswering || state.questionCount >= state.maxQuestions) return;
+                
+                playSound('click');
+                document.getElementById('fish-instruction').style.opacity = '0'; // ซ่อนคำแนะนำ
+                
+                // เอฟเฟกต์ตอนโดนจับ
+                fish.style.transition = 'all 0.3s';
+                fish.style.transform = 'scale(1.5)';
+                fish.style.opacity = '0';
+                
+                setTimeout(() => {
+                    if(area.contains(fish)) fish.remove();
+                }, 300);
+                
+                showQuestion();
+            };
+        }
+
+        // ================= MATH LOGIC =================
+        function generateMathProblem() {
+            // สุ่มทศนิยม 1-2 ตำแหน่ง ค่าระหว่าง 1.00 - 50.00
+            const getDec = () => parseFloat((Math.random() * 49 + 1).toFixed(2));
+            let a = getDec();
+            let b = getDec();
+            const isAdd = Math.random() > 0.5;
+            
+            let correct;
+            let sign;
+            if (isAdd) {
+                correct = parseFloat((a + b).toFixed(2));
+                sign = '+';
+            } else {
+                // ป้องกันผลติดลบสำหรับ ป.4
+                if (a < b) { let temp = a; a = b; b = temp; }
+                correct = parseFloat((a - b).toFixed(2));
+                sign = '-';
+            }
+
+            state.currentCorrectAnswer = correct;
+            
+            // สร้างตัวเลือกหลอก 3 ตัว
+            let choices = [correct];
+            while (choices.length < 4) {
+                // หลอกเนียนๆ บวก/ลบ นิิดหน่อย
+                let wrong = parseFloat((correct + (Math.random() * 10 - 5)).toFixed(2));
+                if (wrong !== correct && !choices.includes(wrong) && wrong > 0) {
+                    choices.push(wrong);
+                }
+            }
+            
+            // สลับตำแหน่งตัวเลือก (Shuffle)
+            choices.sort(() => Math.random() - 0.5);
+            
+            return {
+                text: `${a.toFixed(2)} ${sign} ${b.toFixed(2)} = ?`,
+                choices: choices
+            };
+        }
+
+        function showQuestion() {
+            state.questionCount++;
+            updateHUD();
+            
+            state.isAnswering = true;
+            const modal = document.getElementById('question-modal');
+            const qText = document.getElementById('question-text');
+            const grid = document.getElementById('choices-grid');
+            
+            const problem = generateMathProblem();
+            qText.innerText = problem.text;
+            
+            grid.innerHTML = '';
+            problem.choices.forEach(choice => {
+                const btn = document.createElement('button');
+                btn.className = "bg-white text-blue-900 font-bold text-2xl py-4 rounded-xl shadow-[0_4px_0_#cbd5e1] active:shadow-[0_0px_0_#cbd5e1] active:translate-y-1 hover:bg-blue-50 transition-all border-2 border-transparent hover:border-blue-400";
+                // ทำให้แสดงทศนิยม 2 ตำแหน่งเสมอถ้าลงท้ายด้วย .0 หรือ .x
+                btn.innerText = Number.isInteger(choice) ? choice.toFixed(2) : choice; 
+                btn.onclick = () => checkAnswer(choice, btn);
+                grid.appendChild(btn);
+            });
+
+            modal.classList.remove('hidden');
+            
+            // เริ่มจับเวลา 15 วินาที
+            state.timeLeft = 15;
+            document.getElementById('timer').innerText = state.timeLeft;
+            document.getElementById('timer').className = "text-3xl font-mono font-bold text-white bg-black/50 px-3 py-1 rounded-lg";
+            
+            clearInterval(state.timerInterval);
+            state.timerInterval = setInterval(() => {
+                state.timeLeft--;
+                const timerEl = document.getElementById('timer');
+                timerEl.innerText = state.timeLeft;
+                
+                if (state.timeLeft <= 5) {
+                    timerEl.classList.add('shake');
+                }
+                
+                if (state.timeLeft <= 0) {
+                    clearInterval(state.timerInterval);
+                    handleTimeOut();
+                }
+            }, 1000);
+        }
+
+        function checkAnswer(selectedChoice, btnElement) {
+            if (!state.isAnswering) return;
+            state.isAnswering = false;
+            clearInterval(state.timerInterval);
+            
+            const isCorrect = (selectedChoice === state.currentCorrectAnswer);
+            
+            // แสดงสีปุ่ม
+            if (isCorrect) {
+                btnElement.classList.replace('bg-white', 'bg-green-400');
+                btnElement.classList.replace('text-blue-900', 'text-white');
+                btnElement.classList.add('border-green-600');
+                playSound('correct');
+            } else {
+                btnElement.classList.replace('bg-white', 'bg-red-400');
+                btnElement.classList.replace('text-blue-900', 'text-white');
+                playSound('wrong');
+                
+                // ไฮไลต์ข้อที่ถูกด้วย
+                const buttons = document.getElementById('choices-grid').children;
+                for (let b of buttons) {
+                    if (parseFloat(b.innerText) === state.currentCorrectAnswer) {
+                        b.classList.replace('bg-white', 'bg-green-400');
+                        b.classList.replace('text-blue-900', 'text-white');
+                    }
+                }
+            }
+            
+            // รอแป๊บนึงให้เห็นสีปุ่ม แล้วค่อยปิด Modal ไปโชว์ Popup
+            setTimeout(() => {
+                document.getElementById('question-modal').classList.add('hidden');
+                showFeedback(isCorrect);
+            }, 1000);
+        }
+
+        function handleTimeOut() {
+            if (!state.isAnswering) return;
+            state.isAnswering = false;
+            playSound('wrong');
+            
+            // แสดงข้อที่ถูก
+            const buttons = document.getElementById('choices-grid').children;
+            for (let b of buttons) {
+                if (parseFloat(b.innerText) === state.currentCorrectAnswer) {
+                    b.classList.replace('bg-white', 'bg-green-400');
+                    b.classList.replace('text-blue-900', 'text-white');
+                }
+            }
+            
+            setTimeout(() => {
+                document.getElementById('question-modal').classList.add('hidden');
+                showFeedback(false);
+            }, 1500);
+        }
+
+        function showFeedback(isCorrect) {
+            const area = document.getElementById('fishing-area');
+            const popup = document.createElement('div');
+            popup.className = 'feedback-popup font-bold';
+            
+            if (isCorrect) {
+                popup.innerHTML = '✅<br><span class="text-4xl text-green-400 glow-text">ยอดเยี่ยม!</span>';
+                state.combo++;
+                const points = (state.combo >= 3) ? 2 : 1;
+                state.score += points;
+            } else {
+                popup.innerHTML = '❌<br><span class="text-4xl text-red-400 glow-text">พลาดไปนิด!</span>';
+                state.combo = 0;
+            }
+            
+            updateHUD();
+            area.appendChild(popup);
+            
+            // ลบ popup และเช็คจบเกม
+            setTimeout(() => {
+                if (area.contains(popup)) popup.remove();
+                
+                if (state.questionCount >= state.maxQuestions) {
+                    endGame();
+                }
+            }, 1500);
+        }
+
+        function endGame() {
+            clearInterval(fishSpawner);
+            playSound('victory');
+            
+            // ลบปลาที่ว่ายค้างอยู่
+            const area = document.getElementById('fishing-area');
+            area.querySelectorAll('.fish-moving').forEach(f => f.remove());
+            
+            // คำนวณคำชม
+            let evaluation = "";
+            if (state.score >= 15) evaluation = "🏆 เซียนคณิตศาสตร์แห่งท้องทะเล! 🏆";
+            else if (state.score >= 10) evaluation = "✨ ชาวประมงฝีมือดี! ✨";
+            else evaluation = "🎣 พยายามได้ดีมาก ฝึกฝนอีกนิดนะ! 🎣";
+
+            document.getElementById('cert-name').innerText = state.playerName;
+            document.getElementById('cert-score').innerText = state.score;
+            document.getElementById('cert-evaluation').innerText = evaluation;
+            
+            showScreen('screen-result');
+        }
+
+        function restartGame() {
+            playSound('click');
+            clearInterval(fishSpawner);
+            
+            // รีเซ็ตทุกอย่าง
+            state.playerName = '';
+            document.getElementById('player-name').value = '';
+            document.getElementById('player-list').innerHTML = '';
+            document.getElementById('btn-start-game').disabled = true;
+            document.getElementById('btn-start-game').className = "w-full bg-gray-500 text-white/50 font-bold py-3 px-6 rounded-xl transition-all text-xl cursor-not-allowed";
+            document.getElementById('btn-start-game').innerText = "เริ่มเกม (รอผู้เล่นครบ)";
+            document.getElementById('lobby-status').innerText = "กำลังรอผู้เล่นอื่นเข้าร่วม...";
+            document.getElementById('lobby-status').className = "text-blue-200 mb-4 animate-pulse";
+            
+            showScreen('screen-login');
+        }
+
+        // เริ่มต้นสร้างฟองอากาศ
+        createBubbles();
+
+        // ดักจับ Enter ที่หน้า Login
+        document.getElementById('player-name').addEventListener('keypress', function (e) {
+            if (e.key === 'Enter') {
+                login();
+            }
+        });
+
+    </script>
+</body>
+</html>
